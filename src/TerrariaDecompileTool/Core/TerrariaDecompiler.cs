@@ -386,6 +386,8 @@ public sealed class TerrariaDecompiler
                     return;
                 }
 
+                IReadOnlyList<PreshaderProgram> preshaders = PreshaderDisassembler.ExtractPreshaders(effectData);
+
                 var sb = new System.Text.StringBuilder();
                 sb.AppendLine($"// Disassembled from {relative}");
                 sb.AppendLine($"// {blobs.Count} shader blob(s): {blobs.Count(b => b.IsPixelShader)} pixel, {blobs.Count(b => !b.IsPixelShader)} vertex");
@@ -395,6 +397,25 @@ public sealed class TerrariaDecompiler
                     sb.AppendLine();
                     sb.AppendLine($"// ===== shader {i + 1}: {(blob.IsPixelShader ? "pixel" : "vertex")} shader {blob.MajorVersion}.{blob.MinorVersion} =====");
                     sb.AppendLine(ShaderDisassembler.Disassemble(blob));
+
+                    if (i < preshaders.Count)
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine($"// ----- preshader {i + 1} (CPU-side constant setup; runs before this pass) -----");
+                        sb.AppendLine(PreshaderDisassembler.Disassemble(preshaders[i], i));
+                    }
+                }
+
+                if (preshaders.Count > blobs.Count)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine($"// ===== additional preshaders ({preshaders.Count - blobs.Count}) =====");
+                    for (int i = blobs.Count; i < preshaders.Count; i++)
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine($"// ----- preshader {i + 1} -----");
+                        sb.AppendLine(PreshaderDisassembler.Disassemble(preshaders[i], i));
+                    }
                 }
 
                 await File.WriteAllTextAsync(Path.Combine(outDir, fileName + ".disasm"), sb.ToString(), ct);

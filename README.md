@@ -102,6 +102,8 @@ Each shader file produces two files under `Terraria/Content/`:
 - `<Name>.effect` / `<Name>.cso` — the extracted raw shader data (effect container or raw byte code)
 - `<Name>.disasm` — fxc-style disassembly text, covering every technique pass (`ps_2_0` / `vs_2_0`) plus the CTAB constant table (register names, types and counts)
 
+Each pass also lists its **preshader** when present (the CPU-side program that computes constant registers from `uTime`, `uImageSize`, `uShaderSpecificData`, etc. before the GPU shader runs), including the CLIT literal pool (half-pixel offsets, animation phase factors) with symbolic register names resolved through the CTAB.
+
 The disassembler is a pure C# implementation of the publicly documented D3D9 shader token format (opcode/register definitions cross-checked against Wine's `d3d9types.h`), with no native dependencies and works on all three platforms. Pass `--no-shaders` to skip this step.
 
 ## Legal Notice & Disclaimer

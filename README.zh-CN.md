@@ -96,4 +96,6 @@ Terraria 是 Re-Logic 的商标与版权作品。本仓库不包含也不分发�
 - `<Name>.effect` / `<Name>.cso` — 提取出的原始着色器数据（Effect 容器或原始字节码）
 - `<Name>.disasm` — fxc 风格的反汇编文本，包含每个 technique pass 的 `ps_2_0` / `vs_2_0` 反汇编以及 CTAB 常量表（寄存器名、类型与计数）
 
+每个 pass 还会列出对应的 **preshader**（效果框架在 GPU 着色器运行前于 CPU 侧执行的常量预计算程序，从 `uTime`、`uImageSize`、`uShaderSpecificData` 等计算常量寄存器），包括 CLIT 字面量池（半像素偏移、动画相位系数等），并通过 CTAB 解析出符号寄存器名。
+
 反汇编器为纯 C# 实现（基于公开的 D3D9 着色器 token 格式，opcode/寄存器定义与 Wine 的 `d3d9types.h` 交叉核对），无原生依赖，三个平台均可运行。使用 `--no-shaders` 可跳过此步骤。
