@@ -1,0 +1,21 @@
+Upstream: https://github.com/AndresTraks/HlslDecompiler
+Commit: 9380f14 (master, 2026-12-31)
+License: MIT (Copyright (c) 2016 Andres Traks), see LICENSE
+
+Included directories:
+  - DirectXShaderModel/ (excluding the Xbox 360 Xenos/ subdirectory)
+  - Hlsl/
+  - Util/
+
+Excluded from upstream: Program.cs (CLI), HlslDecompiler.Tests/, tools/, HlslDecompiler.csproj.
+
+Local modifications:
+  - Removed DirectXShaderModel/Xenos/* (Xbox 360 microcode translator, unrelated to D3D9/XNA)
+    and its reference in DirectXShaderModel/Reader/FormatDetector.cs.
+  - DirectXShaderModel/Reader/EffectReader.cs:
+      * EffectReader(Stream, bool) constructor skips the XNA 4 0xBCF00BCF wrapper header
+        using its second uint32 offset (matching MojoShader's behavior).
+      * IsEffectTag accepts 0xBCF00BCF.
+  - Added HlslDecompiler.csproj targeting net10.0 with Nullable=disable and
+    TreatWarningsAsErrors=false so vendored sources stay byte-identical to upstream
+    apart from the small patches above.

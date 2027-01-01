@@ -367,9 +367,13 @@ public sealed class TerrariaDecompiler
                 byte[] effectData;
                 if (isXnb)
                 {
-                    byte[]? extracted = XnbShaderExtractor.TryExtractEffect(inputFile, warnings);
+                    byte[]? extracted = XnbShaderExtractor.TryExtractEffect(inputFile, out string? extractError);
                     if (extracted == null)
+                    {
+                        lock (warnings)
+                            warnings.Add($"Failed to extract shader from {relative}: {extractError}");
                         return;
+                    }
                     effectData = extracted;
                     await File.WriteAllBytesAsync(binaryOutput, effectData, ct);
                 }
@@ -379,46 +383,34 @@ public sealed class TerrariaDecompiler
                     File.Copy(inputFile, binaryOutput, overwrite: true);
                 }
 
-                IReadOnlyList<ShaderBlob> blobs = ShaderDisassembler.ExtractEffectShaders(effectData);
-                if (blobs.Count == 0)
+                // ShaderPassExporter writes: <Name>.fx, <Name>.disasm, <Name>/INDEX.md, and <Name>/<Pass>.hlsl.
+                // It uses the FX9 container for pass names/order and binds each embedded PRES 1:1 to its shader.
+                var shaderWarnings = new List<string>();
+                try
                 {
-                    warnings.Add($"No shader byte code found in {relative}.");
-                    return;
+                    ShaderPassExporter.Export(effectData, fileName, relative, outDir, shaderWarnings);
                 }
-
-                IReadOnlyList<PreshaderProgram> preshaders = PreshaderDisassembler.ExtractPreshaders(effectData);
-
-                var sb = new System.Text.StringBuilder();
-                sb.AppendLine($"// Disassembled from {relative}");
-                sb.AppendLine($"// {blobs.Count} shader blob(s): {blobs.Count(b => b.IsPixelShader)} pixel, {blobs.Count(b => !b.IsPixelShader)} vertex");
-                for (int i = 0; i < blobs.Count; i++)
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException or IOException or NotImplementedException or NotSupportedException)
                 {
-                    ShaderBlob blob = blobs[i];
-                    sb.AppendLine();
-                    sb.AppendLine($"// ===== shader {i + 1}: {(blob.IsPixelShader ? "pixel" : "vertex")} shader {blob.MajorVersion}.{blob.MinorVersion} =====");
-                    sb.AppendLine(ShaderDisassembler.Disassemble(blob));
-
-                    if (i < preshaders.Count)
+                    shaderWarnings.Add($"Shader decompilation error in {relative}: {ex.Message}");
+                    // Still write a precise assembly listing so .disasm is never missing.
+                    IReadOnlyList<ShaderBlob> fallbackBlobs = ShaderDisassembler.ExtractEffectShaders(effectData);
+                    var fallbackSb = new System.Text.StringBuilder();
+                    fallbackSb.AppendLine($"// Disassembled from {relative} ({fallbackBlobs.Count} shader blob(s))");
+                    for (int i = 0; i < fallbackBlobs.Count; i++)
                     {
-                        sb.AppendLine();
-                        sb.AppendLine($"// ----- preshader {i + 1} (CPU-side constant setup; runs before this pass) -----");
-                        sb.AppendLine(PreshaderDisassembler.Disassemble(preshaders[i], i));
+                        fallbackSb.AppendLine();
+                        fallbackSb.AppendLine($"// ===== blob {i + 1}: {(fallbackBlobs[i].IsPixelShader ? "pixel" : "vertex")} {fallbackBlobs[i].MajorVersion}.{fallbackBlobs[i].MinorVersion} =====");
+                        fallbackSb.AppendLine(ShaderDisassembler.Disassemble(fallbackBlobs[i]));
                     }
+                    await File.WriteAllTextAsync(Path.Combine(outDir, fileName + ".disasm"), fallbackSb.ToString(), ct);
                 }
 
-                if (preshaders.Count > blobs.Count)
+                if (shaderWarnings.Count > 0)
                 {
-                    sb.AppendLine();
-                    sb.AppendLine($"// ===== additional preshaders ({preshaders.Count - blobs.Count}) =====");
-                    for (int i = blobs.Count; i < preshaders.Count; i++)
-                    {
-                        sb.AppendLine();
-                        sb.AppendLine($"// ----- preshader {i + 1} -----");
-                        sb.AppendLine(PreshaderDisassembler.Disassemble(preshaders[i], i));
-                    }
+                    lock (warnings)
+                        warnings.AddRange(shaderWarnings.Select(w => $"{relative}: {w}"));
                 }
-
-                await File.WriteAllTextAsync(Path.Combine(outDir, fileName + ".disasm"), sb.ToString(), ct);
             }));
         }
 

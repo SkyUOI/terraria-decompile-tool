@@ -18,6 +18,9 @@ app.Configure(config =>
 
     config.AddCommand<InspectCommand>("inspect")
         .WithDescription("Inspect a Terraria directory or executable without decompiling it.");
+
+    config.AddCommand<ShadersCommand>("shaders")
+        .WithDescription("Extract and decompile only the D3D9 shaders (.xnb/.effect/.cso) into HLSL, assembly and per-pass files.");
 });
 
 return await app.RunAsync(args);

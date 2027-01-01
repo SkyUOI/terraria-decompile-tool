@@ -1,8 +1,9 @@
-// Extracts XNA Effect payloads (compiled D3D9 shaders) from Terraria's
-// Content directory. On Windows shaders are shipped as raw .cso files; on
-// Linux/macOS (FNA) they are wrapped in LZX-compressed XNB EffectReader
-// assets, which this module unpacks using the managed LZX decoder ported
-// from MonoGame (via TConvert, itself derived from libmspack).
+// Extracts XNA Effect payloads (compiled D3D9 fx_2_0 effects) from Terraria's
+// Content directory. All desktop platforms ship PixelShader, TileShader and
+// ScreenShader as XNB EffectReader assets (LZX-compressed on Linux/macOS FNA);
+// this module unpacks them using the managed LZX decoder ported from MonoGame
+// (via TConvert, itself derived from libmspack). Bare .cso byte code is also
+// accepted by the downstream shader disassembler for completeness.
 
 using System.Buffers.Binary;
 using System.Text;
@@ -15,10 +16,29 @@ public static class XnbShaderExtractor
 
     /// <summary>
     /// Extracts the Effect payload from an XNB file. Returns the raw effect
-    /// binary (signature 0xBCF00BCF followed by shader passes) or null when
+    /// binary (signature 0xBCF00BCF followed by FX9 shader passes) or null when
     /// the XNB does not contain an Effect asset.
     /// </summary>
     public static byte[]? TryExtractEffect(string xnbPath, List<string>? warnings = null)
+    {
+        byte[]? result = TryExtractEffect(xnbPath, out string? error);
+        if (result == null && warnings != null && error != null)
+            warnings.Add(error);
+        return result;
+    }
+
+    /// <summary>Extracts the Effect payload and reports a single thread-safe error string on failure.</summary>
+    public static byte[]? TryExtractEffect(string xnbPath, out string? error)
+    {
+        error = null;
+        var warnings = new List<string>();
+        byte[]? result = TryExtractEffectCore(xnbPath, warnings);
+        if (result == null)
+            error = warnings.Count > 0 ? warnings[0] : $"Not an Effect asset: {Path.GetFileName(xnbPath)}.";
+        return result;
+    }
+
+    private static byte[]? TryExtractEffectCore(string xnbPath, List<string>? warnings)
     {
         try
         {

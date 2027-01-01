@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Vendored sources are byte-identical to upstream; do not fail them on warnings. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AssemblyName>HlslDecompiler</AssemblyName>
+    <RootNamespace>HlslDecompiler</RootNamespace>
+    <Version>0.0.0</Version>
+    <Authors>Andres Traks</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Vendored AndresTraks/HlslDecompiler (MIT) library subset for shader model 1-3 and fx_2_0 effects.</Description>
+  </PropertyGroup>
+</Project>
