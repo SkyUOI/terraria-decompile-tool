@@ -62,3 +62,21 @@ Used via NuGet package (`Microsoft.CodeAnalysis.CSharp.Workspaces`) to format de
 - Copyright: Copyright (c) Patrik Svensson, Phil Scott, Nils Andresen
 
 Used via NuGet packages (`Spectre.Console`, `Spectre.Console.Cli`) for CLI parsing and console output.
+
+---
+
+## LZX Decoder (Core/LzxDecoder.cs, Core/LzxBuffer.cs, Core/HuffTable.cs)
+
+- Derived from: libmspack (https://www.gnu.org/software/libmspack/), via MonoGame's LzxDecoder.cs and TriggerDeath's TConvert port
+- License: LGPL 2.1 OR Microsoft Public License (Ms-PL) (dual licensed, see file headers)
+- Copyright: (C) 2003-2004 Stuart Caie, (C) 2011 Ali Scissons; LZX created by Jonathan Forbes and Tomi Poutanen
+
+Used to decompress LZX-compressed XNB Effect assets (Terraria's Linux/macOS shader files). The ported files retain their original licensing headers.
+
+---
+
+## D3D9 Shader Token Definitions (Core/ShaderDisassembler.cs)
+
+- Reference: opcode, register type, swizzle and modifier encodings were cross-checked against Wine's `include/d3d9types.h` (https://wiki.winehq.org/Wine, LGPL 2.1) and Microsoft's publicly documented XNB/shader token format.
+
+The disassembler implementation itself is original MIT-licensed C# written for this project.

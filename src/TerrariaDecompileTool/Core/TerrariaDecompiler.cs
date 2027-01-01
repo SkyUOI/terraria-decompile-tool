@@ -1,6 +1,7 @@
 // Adapted from tModLoader setup/Core/DecompileTask.cs (MIT License, Copyright 2019 tModLoader Team).
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -149,6 +150,7 @@ public sealed class TerrariaDecompiler
         string mainTitle = ProjectFileWriter.GetAssemblyTitle(mainModule);
         Version? mainVersion = TryGetAssemblyVersion(mainModule);
         string flavor = DetectFlavor(mainModule);
+        string baseDirectory = Path.GetDirectoryName(mainModule.FileName) ?? string.Empty;
 
         var extraRefDirs = new List<string>();
         foreach (string dir in options.ExtraReferenceDirectories)
@@ -181,6 +183,7 @@ public sealed class TerrariaDecompiler
 
         int sourceCount = 0;
         int resourceCount = 0;
+        int shaderCount = 0;
 
         try
         {
@@ -274,9 +277,13 @@ public sealed class TerrariaDecompiler
                 }));
             }
 
-            progress.SetTotal(workItems.Count);
-            progress.ReportStatus($"Decompiling {mainTitle} ({sourceCount} sources, {resourceCount} resources)...");
+            if (options.DisassembleShaders)
+            {
+                AddShaderWorkItems(baseDirectory, outputDir, workItems, warnings, out shaderCount);
+            }
 
+            progress.SetTotal(workItems.Count);
+            progress.ReportStatus($"Decompiling {mainTitle} ({sourceCount} sources, {resourceCount} resources, {shaderCount} shaders)...");
             int maxParallelism = options.MaxDegreeOfParallelism is > 0
                 ? options.MaxDegreeOfParallelism.Value
                 : Environment.ProcessorCount;
@@ -311,10 +318,103 @@ public sealed class TerrariaDecompiler
             Flavor: flavor,
             SourceFileCount: sourceCount,
             ResourceFileCount: resourceCount,
+            ShaderFileCount: shaderCount,
             DecompiledLibraries: decompiledLibraries,
             UnresolvedAssemblies: assemblyResolver.UnresolvedAssemblies,
             Warnings: warnings,
             Elapsed: stopwatch.Elapsed);
+    }
+
+    /// <summary>
+    /// Adds work items that extract and disassemble the D3D9 shaders from the
+    /// installation's Content directory. Windows ships raw .cso files; Linux and
+    /// macOS ship LZX-compressed XNB Effect assets.
+    /// </summary>
+    private static void AddShaderWorkItems(
+        string baseDirectory,
+        string outputDir,
+        List<WorkItem> workItems,
+        List<string> warnings,
+        out int shaderCount)
+    {
+        string contentDir = Path.Combine(baseDirectory, "Content");
+        if (!Directory.Exists(contentDir))
+        {
+            warnings.Add($"Content directory not found, skipping shaders: {contentDir}");
+            shaderCount = 0;
+            return;
+        }
+
+        var shaderInputs = Directory
+            .EnumerateFiles(contentDir, "*.cso", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(contentDir, "*.xnb", SearchOption.AllDirectories)
+                .Where(IsLikelyShaderXnb))
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (string inputFile in shaderInputs)
+        {
+            string relative = Path.GetRelativePath(contentDir, inputFile);
+            string outDir = Path.Combine(outputDir, "Terraria", "Content", Path.GetDirectoryName(relative) ?? string.Empty);
+            string fileName = Path.GetFileNameWithoutExtension(inputFile);
+            bool isXnb = Path.GetExtension(inputFile).Equals(".xnb", StringComparison.OrdinalIgnoreCase);
+
+            workItems.Add(new WorkItem("Disassembling shader: " + relative, async ct =>
+            {
+                Directory.CreateDirectory(outDir);
+                string binaryOutput = Path.Combine(outDir, fileName + (isXnb ? ".effect" : ".cso"));
+
+                byte[] effectData;
+                if (isXnb)
+                {
+                    byte[]? extracted = XnbShaderExtractor.TryExtractEffect(inputFile, warnings);
+                    if (extracted == null)
+                        return;
+                    effectData = extracted;
+                    await File.WriteAllBytesAsync(binaryOutput, effectData, ct);
+                }
+                else
+                {
+                    effectData = await File.ReadAllBytesAsync(inputFile, ct);
+                    File.Copy(inputFile, binaryOutput, overwrite: true);
+                }
+
+                IReadOnlyList<ShaderBlob> blobs = ShaderDisassembler.ExtractEffectShaders(effectData);
+                if (blobs.Count == 0)
+                {
+                    warnings.Add($"No shader byte code found in {relative}.");
+                    return;
+                }
+
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine($"// Disassembled from {relative}");
+                sb.AppendLine($"// {blobs.Count} shader blob(s): {blobs.Count(b => b.IsPixelShader)} pixel, {blobs.Count(b => !b.IsPixelShader)} vertex");
+                for (int i = 0; i < blobs.Count; i++)
+                {
+                    ShaderBlob blob = blobs[i];
+                    sb.AppendLine();
+                    sb.AppendLine($"// ===== shader {i + 1}: {(blob.IsPixelShader ? "pixel" : "vertex")} shader {blob.MajorVersion}.{blob.MinorVersion} =====");
+                    sb.AppendLine(ShaderDisassembler.Disassemble(blob));
+                }
+
+                await File.WriteAllTextAsync(Path.Combine(outDir, fileName + ".disasm"), sb.ToString(), ct);
+            }));
+        }
+
+        // The work items run after this method returns, so count the queued
+        // shader files here rather than relying on runtime increments.
+        shaderCount = shaderInputs.Count;
+    }
+
+    /// <summary>
+    /// Heuristic: only consider XNB files that look like Effect assets, so we
+    /// do not decompress every texture and sound in the Content directory.
+    /// </summary>
+    private static bool IsLikelyShaderXnb(string xnbPath)
+    {
+        string name = Path.GetFileName(xnbPath);
+        return name.Contains("Shader", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Effect", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static void EnsureSafeOutputDirectory(string outputDir, bool forceClean)

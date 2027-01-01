@@ -44,6 +44,10 @@ internal sealed class DecompileCommandSettings : CommandSettings
     [Description("Do not extract embedded resources (including localization JSON files).")]
     public bool NoResources { get; init; }
 
+    [CommandOption("--no-shaders")]
+    [Description("Do not extract and disassemble the D3D9 shaders from the Content directory.")]
+    public bool NoShaders { get; init; }
+
     [CommandOption("--gdignore")]
     [Description("Write an empty .gdignore file into the output directory so Godot ignores it.")]
     public bool GdIgnore { get; init; }
@@ -92,6 +96,7 @@ internal sealed class DecompileCommand : AsyncCommand<DecompileCommandSettings>
                 GenerateProjectFiles = !settings.NoProjectFiles,
                 DecompileEmbeddedLibraries = !settings.NoReLogic,
                 ExtractResources = !settings.NoResources,
+                DisassembleShaders = !settings.NoShaders,
                 WriteGdIgnore = settings.GdIgnore,
                 NoDownload = settings.NoDownload,
                 ForceClean = settings.Force,
@@ -150,6 +155,7 @@ internal sealed class DecompileCommand : AsyncCommand<DecompileCommandSettings>
         table.AddRow("Build Flavor", Markup.Escape(result.Flavor));
         table.AddRow("C# Source Files", result.SourceFileCount.ToString());
         table.AddRow("Embedded Resources", result.ResourceFileCount.ToString());
+        table.AddRow("Shader Files", result.ShaderFileCount.ToString());
         table.AddRow("Embedded Libraries", result.DecompiledLibraries.Count > 0 ? Markup.Escape(string.Join(", ", result.DecompiledLibraries)) : "None");
         table.AddRow("Elapsed", $"{result.Elapsed.TotalSeconds:F2}s");
         table.AddRow("Output Directory", Markup.Escape(result.OutputDirectory));

@@ -11,6 +11,7 @@
 - **兼容 tModLoader 的输出结构：**
   - `Terraria/**/*.cs`（客户端源码；服务端独有类型以 `#if SERVER ... #endif` 包裹）
   - `Terraria/Localization/Content/<locale>/{Game,Items,Legacy,Main,NPCs,Projectiles,Town}.json`
+  - `Terraria/Content/*.effect` + `*.disasm`（着色器二进制与反汇编文本，见下文）
   - `ReLogic/**/*.cs`（内嵌 `ReLogic.dll` 的反编译源码）
   - `Configuration.targets`、`Terraria/Terraria.csproj`、`ReLogic/ReLogic.csproj`
   - 可选 `--gdignore`，防止 Godot 误扫描生成 `.uid` 文件
@@ -69,6 +70,7 @@ terraria-decompile -o ./decompiled --gdignore
 | `--no-project-files` | `false` | 不生成 `Configuration.targets` 和 `.csproj` |
 | `--no-relogic` | `false` | 不反编译内嵌 `ReLogic.dll` |
 | `--no-resources` | `false` | 不解压内嵌资源（如本地化 JSON） |
+| `--no-shaders` | `false` | 不提取并反汇编 `Content` 目录中的 D3D9 着色器 |
 | `--gdignore` | `false` | 在输出目录生成 `.gdignore` |
 | `--ref-dir <DIR>` | `[]` | 额外的引用程序集搜索目录（可重复） |
 | `--no-download` | `false` | 禁止联网下载 `.NETFramework 4.8.1` 引用包或服务端 exe |
@@ -81,3 +83,17 @@ terraria-decompile -o ./decompiled --gdignore
 Terraria 是 Re-Logic 的商标与版权作品。本仓库不包含也不分发任何 Terraria 游戏本体、资源或反编译源码；请仅在本地对你合法拥有的正版游戏使用本工具，切勿提交或重新分发反编译产物。
 
 本工具基于 [MIT 协议](LICENSE) 发布，第三方组件声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 着色器提取与反汇编
+
+反编译时，工具会处理 Terraria `Content` 目录中的着色器：
+
+- **Windows（XNA）**：`Content` 下的裸 `.cso` 文件（fxc 编译的 D3D9 字节码），复制到输出目录。
+- **Linux/macOS（FNA）**：`PixelShader.xnb`、`TileShader.xnb`、`ScreenShader.xnb`——LZX 压缩的 XNB `EffectReader` 资产，使用从 MonoGame（经由 TConvert，源自 libmspack）移植的纯 C# LZX 解码器解包。
+
+每个着色器文件输出两个文件到 `Terraria/Content/`：
+
+- `<Name>.effect` / `<Name>.cso` — 提取出的原始着色器数据（Effect 容器或原始字节码）
+- `<Name>.disasm` — fxc 风格的反汇编文本，包含每个 technique pass 的 `ps_2_0` / `vs_2_0` 反汇编以及 CTAB 常量表（寄存器名、类型与计数）
+
+反汇编器为纯 C# 实现（基于公开的 D3D9 着色器 token 格式，opcode/寄存器定义与 Wine 的 `d3d9types.h` 交叉核对），无原生依赖，三个平台均可运行。使用 `--no-shaders` 可跳过此步骤。

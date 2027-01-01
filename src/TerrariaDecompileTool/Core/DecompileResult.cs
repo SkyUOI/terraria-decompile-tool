@@ -17,6 +17,7 @@ public sealed record DecompileResult(
     string Flavor,
     int SourceFileCount,
     int ResourceFileCount,
+    int ShaderFileCount,
     IReadOnlyList<string> DecompiledLibraries,
     IReadOnlyCollection<string> UnresolvedAssemblies,
     IReadOnlyList<string> Warnings,

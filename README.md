@@ -11,6 +11,7 @@ A standalone, cross-platform CLI tool to decompile a **locally owned** copy of T
 - **tModLoader-compatible output layout:**
   - `Terraria/**/*.cs` (client code, with server-only types wrapped in `#if SERVER ... #endif`)
   - `Terraria/Localization/Content/<locale>/{Game,Items,Legacy,Main,NPCs,Projectiles,Town}.json`
+  - `Terraria/Content/*.effect` + `*.disasm` (shader binaries and disassembly text, see below)
   - `ReLogic/**/*.cs` (decompiled embedded `ReLogic.dll`)
   - `Configuration.targets`, `Terraria/Terraria.csproj`, `ReLogic/ReLogic.csproj`
   - Optional `.gdignore` (`--gdignore`) for Godot-based projects
@@ -75,6 +76,7 @@ terraria-decompile -o ./decompiled --gdignore
 | `--no-project-files` | `false` | Skip generating `Configuration.targets` and `.csproj` files |
 | `--no-relogic` | `false` | Skip decompiling embedded `ReLogic.dll` |
 | `--no-resources` | `false` | Skip extracting embedded resources (localization JSONs, etc.) |
+| `--no-shaders` | `false` | Skip extracting and disassembling the D3D9 shaders from the Content directory |
 | `--gdignore` | `false` | Write an empty `.gdignore` file into the output directory |
 | `--ref-dir <DIR>` | `[]` | Extra assembly reference search directory (repeatable) |
 | `--no-download` | `false` | Do not download `.NETFramework 4.8.1` refs or `TerrariaServer.exe` |
@@ -87,6 +89,20 @@ terraria-decompile -o ./decompiled --gdignore
 - **Linux / macOS (FNA/Mono build):** Terraria ships with `FNA.dll` and Mono `mscorlib.dll` in the same folder, so decompilation runs cleanly and fully offline (`--no-download` works out of the box if `TerrariaServer.exe` is already present).
 - **Windows (XNA build):** Decompiles your local `Terraria.exe` and `TerrariaServer.exe` directly.
 - **Inspecting a Windows XNA `.exe` on Linux:** Pass `-i path/to/Terraria_win.exe --client-only`. If `mscorlib.dll` is not beside the executable, the tool caches `Microsoft.NETFramework.ReferenceAssemblies.net481` under your user cache directory (unless `--no-download` is set). Any missing XNA assemblies are listed as optional warnings without failing.
+
+## Shader Extraction & Disassembly
+
+During decompilation, the shaders in Terraria's `Content` directory are processed:
+
+- **Windows (XNA build):** raw `.cso` files (fxc-compiled D3D9 byte code) are copied to the output directory.
+- **Linux/macOS (FNA build):** `PixelShader.xnb`, `TileShader.xnb`, and `ScreenShader.xnb` are LZX-compressed XNB `EffectReader` assets, unpacked with a pure-C# LZX decoder ported from MonoGame (via TConvert, originally derived from libmspack).
+
+Each shader file produces two files under `Terraria/Content/`:
+
+- `<Name>.effect` / `<Name>.cso` — the extracted raw shader data (effect container or raw byte code)
+- `<Name>.disasm` — fxc-style disassembly text, covering every technique pass (`ps_2_0` / `vs_2_0`) plus the CTAB constant table (register names, types and counts)
+
+The disassembler is a pure C# implementation of the publicly documented D3D9 shader token format (opcode/register definitions cross-checked against Wine's `d3d9types.h`), with no native dependencies and works on all three platforms. Pass `--no-shaders` to skip this step.
 
 ## Legal Notice & Disclaimer
 
